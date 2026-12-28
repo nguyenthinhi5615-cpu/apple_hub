@@ -1,0 +1,351 @@
+-- Apple Hub | Delta Executor Script (Main Tab Only)
+-- Features: Fruit ESP, Auto Collect Fruits, Auto Store Fruits
+-- Dev by Bao An K13
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Trạng thái Hub
+local Config = {
+	FruitESP = false,
+	AutoFruit = false,
+	AutoStore = false,
+	MoveSpeed = 280,
+	ScanInterval = 0.5,
+}
+
+-- ================= UI ĐƠN GIẢN (1 TAB MAIN) =================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "AppleHubUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 285, 0, 235)
+MainFrame.Position = UDim2.new(0.05, 0, 0.25, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -50, 0, 24)
+Title.Position = UDim2.new(0, 12, 0, 5)
+Title.BackgroundTransparency = 1
+Title.Text = "🍎 Apple Hub"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 16
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Parent = MainFrame
+
+local DevInfo = Instance.new("TextLabel")
+DevInfo.Size = UDim2.new(1, -50, 0, 16)
+DevInfo.Position = UDim2.new(0, 12, 0, 27)
+DevInfo.BackgroundTransparency = 1
+DevInfo.Text = "Dev by Bao An K13"
+DevInfo.TextColor3 = Color3.fromRGB(165, 170, 185)
+DevInfo.Font = Enum.Font.GothamMedium
+DevInfo.TextSize = 11
+DevInfo.TextXAlignment = Enum.TextXAlignment.Left
+DevInfo.Parent = MainFrame
+
+local ToggleUI = Instance.new("TextButton")
+ToggleUI.Size = UDim2.new(0, 30, 0, 26)
+ToggleUI.Position = UDim2.new(1, -38, 0, 9)
+ToggleUI.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+ToggleUI.Text = "-"
+ToggleUI.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleUI.Font = Enum.Font.GothamBold
+ToggleUI.TextSize = 16
+ToggleUI.Parent = MainFrame
+Instance.new("UICorner", ToggleUI).CornerRadius = UDim.new(0, 6)
+
+local TabLabel = Instance.new("TextLabel")
+TabLabel.Size = UDim2.new(1, -20, 0, 26)
+TabLabel.Position = UDim2.new(0, 10, 0, 48)
+TabLabel.BackgroundColor3 = Color3.fromRGB(52, 92, 165)
+TabLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TabLabel.Font = Enum.Font.GothamBold
+TabLabel.TextSize = 12
+TabLabel.Text = "Main"
+TabLabel.Parent = MainFrame
+Instance.new("UICorner", TabLabel).CornerRadius = UDim.new(0, 6)
+
+local Container = Instance.new("Frame")
+Container.Size = UDim2.new(1, -20, 1, -86)
+Container.Position = UDim2.new(0, 10, 0, 82)
+Container.BackgroundTransparency = 1
+Container.Parent = MainFrame
+
+local Layout = Instance.new("UIListLayout")
+Layout.Padding = UDim.new(0, 8)
+Layout.Parent = Container
+
+local minimized = false
+ToggleUI.MouseButton1Click:Connect(function()
+	minimized = not minimized
+	Container.Visible = not minimized
+	TabLabel.Visible = not minimized
+	DevInfo.Visible = not minimized
+	MainFrame.Size = minimized and UDim2.new(0, 285, 0, 44) or UDim2.new(0, 285, 0, 235)
+	ToggleUI.Text = minimized and "+" or "-"
+end)
+
+local function createToggle(text, key, callback)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, 0, 0, 38)
+	btn.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
+	btn.TextColor3 = Color3.fromRGB(230, 230, 235)
+	btn.Font = Enum.Font.GothamSemibold
+	btn.TextSize = 13
+	btn.Text = text .. ": OFF"
+	btn.Parent = Container
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+
+	btn.MouseButton1Click:Connect(function()
+		Config[key] = not Config[key]
+		btn.Text = text .. (Config[key] and ": ON" or ": OFF")
+		btn.BackgroundColor3 = Config[key] and Color3.fromRGB(38, 120, 72) or Color3.fromRGB(32, 32, 38)
+		if callback then
+			callback(Config[key])
+		end
+	end)
+end
+
+-- ================= HỖ TRỢ DÒ TRÁI & DI CHUYỂN =================
+local function getRoot()
+	local char = LocalPlayer.Character
+	if not char then return nil end
+	return char:FindFirstChild("HumanoidRootPart"), char:FindFirstChildOfClass("Humanoid")
+end
+
+local function getBasePart(obj)
+	if obj:IsA("BasePart") then return obj end
+	if obj:IsA("Model") then
+		return obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+	end
+	return obj:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function isFruit(obj)
+	if obj:IsA("Tool") then
+		local n = string.lower(obj.Name)
+		return string.find(n, "fruit", 1, true) ~= nil or obj:FindFirstChild("Handle") ~= nil
+	end
+	local n = string.lower(obj.Name)
+	return string.find(n, "fruit", 1, true) and obj:FindFirstChild("Handle") ~= nil
+end
+
+local isFlying = false
+local function moveTo(targetPos)
+	local root, hum = getRoot()
+	if not root or not hum then return end
+
+	isFlying = true
+
+	local bv = root:FindFirstChild("AppleFlyBV") or Instance.new("BodyVelocity")
+	bv.Name = "AppleFlyBV"
+	bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+	bv.Velocity = Vector3.zero
+	bv.Parent = root
+
+	local noclipConn = RunService.Stepped:Connect(function()
+		local char = LocalPlayer.Character
+		if char then
+			for _, part in ipairs(char:GetDescendants()) do
+				if part:IsA("BasePart") and part.CanCollide then
+					part.CanCollide = false
+				end
+			end
+		end
+	end)
+
+	local goalPos = targetPos + Vector3.new(0, 2.5, 0)
+	local arrived = false
+
+	local moveConn
+	moveConn = RunService.Heartbeat:Connect(function(dt)
+		if not Config.AutoFruit then
+			arrived = true
+			return
+		end
+		root, hum = getRoot()
+		if not root or not hum or hum.Health <= 0 then
+			arrived = true
+			return
+		end
+
+		local currentPos = root.Position
+		local offset = goalPos - currentPos
+		local dist = offset.Magnitude
+
+		if dist <= 4 then
+			root.CFrame = CFrame.new(goalPos)
+			arrived = true
+			return
+		end
+
+		local step = math.min(dist, Config.MoveSpeed * dt)
+		local nextPos = currentPos + (offset.Unit * step)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = CFrame.new(nextPos, Vector3.new(goalPos.X, nextPos.Y, goalPos.Z))
+	end)
+
+	while not arrived do
+		task.wait()
+	end
+
+	if moveConn then moveConn:Disconnect() end
+	if noclipConn then noclipConn:Disconnect() end
+	if bv and bv.Parent then bv:Destroy() end
+	isFlying = false
+end
+
+local function triggerPromptNear(pos)
+	for _, prompt in ipairs(Workspace:GetDescendants()) do
+		if prompt:IsA("ProximityPrompt") and prompt.Enabled then
+			local p = prompt.Parent
+			local part = p and getBasePart(p)
+			if part and (part.Position - pos).Magnitude <= 18 then
+				pcall(function()
+					fireproximityprompt(prompt)
+				end)
+			end
+		end
+	end
+end
+
+-- ================= AUTO STORE TRÁI VÀO BALO =================
+local function storeFruitsInInventory()
+	local char = LocalPlayer.Character
+	local backpack = LocalPlayer:FindFirstChild("Backpack")
+	if not char or not backpack then return end
+
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	local commF = remotes and remotes:FindFirstChild("CommF_")
+
+	for _, container in ipairs({ backpack, char }) do
+		for _, item in ipairs(container:GetChildren()) do
+			if item:IsA("Tool") and string.find(string.lower(item.Name), "fruit", 1, true) then
+				if item.Parent == backpack then
+					local hum = char:FindFirstChildOfClass("Humanoid")
+					if hum then
+						pcall(function() hum:EquipTool(item) end)
+						task.wait(0.15)
+					end
+				end
+
+				local rawName = item.Name
+				local shortName = string.gsub(rawName, "%s*[Ff]ruit%s*", "")
+				local fruitKey = shortName ~= "" and (shortName .. "-" .. shortName) or rawName
+
+				if commF and commF:IsA("RemoteFunction") then
+					pcall(function() commF:InvokeServer("StoreFruit", fruitKey, item) end)
+					pcall(function() commF:InvokeServer("StoreFruit", rawName, item) end)
+				end
+			end
+		end
+	end
+end
+
+-- ================= ESP TRÁI =================
+local function attachESP(targetPart, text, color)
+	if not targetPart or targetPart:FindFirstChild("AppleESP_Fruit") then return end
+	local bg = Instance.new("BillboardGui")
+	bg.Name = "AppleESP_Fruit"
+	bg.Adornee = targetPart
+	bg.Size = UDim2.new(0, 140, 0, 26)
+	bg.StudsOffset = Vector3.new(0, 2.5, 0)
+	bg.AlwaysOnTop = true
+	bg.Parent = targetPart
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.TextColor3 = color
+	label.TextStrokeTransparency = 0.2
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 12
+	label.Parent = bg
+end
+
+local function clearFruitESP()
+	for _, d in ipairs(Workspace:GetDescendants()) do
+		if d:IsA("BillboardGui") and d.Name == "AppleESP_Fruit" then
+			d:Destroy()
+		end
+	end
+end
+
+local function refreshESP()
+	if not Config.FruitESP then
+		clearFruitESP()
+		return
+	end
+	local root = getRoot()
+	if not root then return end
+	for _, obj in ipairs(Workspace:GetChildren()) do
+		if isFruit(obj) then
+			local part = obj:FindFirstChild("Handle") or getBasePart(obj)
+			if part then
+				local dist = math.floor((part.Position - root.Position).Magnitude)
+				attachESP(part, string.format("[Trái] %s (%dm)", obj.Name, dist), Color3.fromRGB(120, 255, 160))
+			end
+		end
+	end
+end
+
+local function findNearestFruit()
+	local root = getRoot()
+	if not root then return nil end
+	local bestPart, bestDist = nil, math.huge
+	for _, obj in ipairs(Workspace:GetChildren()) do
+		if isFruit(obj) then
+			local part = obj:FindFirstChild("Handle") or getBasePart(obj)
+			if part then
+				local d = (part.Position - root.Position).Magnitude
+				if d < bestDist then
+					bestDist = d
+					bestPart = part
+				end
+			end
+		end
+	end
+	return bestPart
+end
+
+-- ================= TẠO NÚT =================
+createToggle("ESP Trái", "FruitESP", refreshESP)
+createToggle("Auto Nhặt Trái", "AutoFruit")
+createToggle("Auto Cất Trái (Store)", "AutoStore")
+
+-- ================= VÒNG LẶP CHÍNH =================
+task.spawn(function()
+	while true do
+		if Config.FruitESP then
+			pcall(refreshESP)
+		end
+
+		if Config.AutoFruit and not isFlying then
+			local part = findNearestFruit()
+			if part then
+				moveTo(part.Position)
+				triggerPromptNear(part.Position)
+			end
+		end
+
+		if Config.AutoStore then
+			pcall(storeFruitsInInventory)
+		end
+
+		task.wait(Config.ScanInterval)
+	end
+end)
