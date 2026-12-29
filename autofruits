@@ -1,11 +1,13 @@
--- Apple Hub | Delta Executor Script (Main Tab Only)
--- Features: Fruit ESP, Auto Collect Fruits, Auto Store Fruits
+-- Apple Hub | Delta Executor Script (Main + Setting)
+-- Tabs: Main (Fruit ESP, Auto Collect, Auto Store) | Setting (Instant Hop Server, Auto Hop)
 -- Dev by Bao An K13
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -14,18 +16,84 @@ local Config = {
 	FruitESP = false,
 	AutoFruit = false,
 	AutoStore = false,
+	AutoHopAfterCollect = false,
 	MoveSpeed = 280,
 	ScanInterval = 0.5,
+	HopDelay = 2.0,
 }
 
--- ================= UI ĐƠN GIẢN (1 TAB MAIN) =================
+-- ================= HOP SERVER NGAY LẬP TỨC =================
+local isHopping = false
+local function hopServer(statusBtn)
+	if isHopping then return end
+	isHopping = true
+	if statusBtn then
+		statusBtn.Text = "Đang tìm server khác..."
+		statusBtn.BackgroundColor3 = Color3.fromRGB(165, 110, 35)
+	end
+
+	local placeId = game.PlaceId
+	local currentJobId = game.JobId
+	local cursor = ""
+	local pickedId = nil
+
+	for _ = 1, 5 do
+		local url = string.format(
+			"https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100%s",
+			placeId,
+			cursor ~= "" and ("&cursor=" .. cursor) or ""
+		)
+		local ok, raw = pcall(function()
+			return game:HttpGet(url)
+		end)
+		if not ok or not raw then break end
+
+		local decoded = nil
+		pcall(function()
+			decoded = HttpService:JSONDecode(raw)
+		end)
+		if not decoded or type(decoded.data) ~= "table" then break end
+
+		for _, srv in ipairs(decoded.data) do
+			if srv.id and srv.id ~= currentJobId and (srv.playing or 0) < (srv.maxPlayers or 12) then
+				pickedId = srv.id
+				break
+			end
+		end
+
+		if pickedId then break end
+		cursor = decoded.nextPageCursor or ""
+		if cursor == "" then break end
+	end
+
+	if statusBtn then
+		statusBtn.Text = "Đang chuyển server..."
+	end
+
+	pcall(function()
+		if pickedId then
+			TeleportService:TeleportToPlaceInstance(placeId, pickedId, LocalPlayer)
+		else
+			TeleportService:Teleport(placeId, LocalPlayer)
+		end
+	end)
+
+	task.wait(5)
+	isHopping = false
+	if statusBtn then
+		statusBtn.Text = "Hop Server Ngay"
+		statusBtn.BackgroundColor3 = Color3.fromRGB(48, 88, 155)
+	end
+end
+
+-- ================= UI 2 TAB: MAIN & SETTING =================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "AppleHubUI"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 
 local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, 285, 0, 235)
+MainFrame.Size = UDim2.new(0, 290, 0, 265)
 MainFrame.Position = UDim2.new(0.05, 0, 0.25, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
 MainFrame.BorderSizePixel = 0
@@ -67,38 +135,85 @@ ToggleUI.TextSize = 16
 ToggleUI.Parent = MainFrame
 Instance.new("UICorner", ToggleUI).CornerRadius = UDim.new(0, 6)
 
-local TabLabel = Instance.new("TextLabel")
-TabLabel.Size = UDim2.new(1, -20, 0, 26)
-TabLabel.Position = UDim2.new(0, 10, 0, 48)
-TabLabel.BackgroundColor3 = Color3.fromRGB(52, 92, 165)
-TabLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-TabLabel.Font = Enum.Font.GothamBold
-TabLabel.TextSize = 12
-TabLabel.Text = "Main"
-TabLabel.Parent = MainFrame
-Instance.new("UICorner", TabLabel).CornerRadius = UDim.new(0, 6)
+-- Thanh Tab (Main / Setting)
+local TabBar = Instance.new("Frame")
+TabBar.Size = UDim2.new(1, -20, 0, 30)
+TabBar.Position = UDim2.new(0, 10, 0, 48)
+TabBar.BackgroundTransparency = 1
+TabBar.Parent = MainFrame
 
-local Container = Instance.new("Frame")
-Container.Size = UDim2.new(1, -20, 1, -86)
-Container.Position = UDim2.new(0, 10, 0, 82)
-Container.BackgroundTransparency = 1
-Container.Parent = MainFrame
+local TabMainBtn = Instance.new("TextButton")
+TabMainBtn.Size = UDim2.new(0.49, 0, 1, 0)
+TabMainBtn.Position = UDim2.new(0, 0, 0, 0)
+TabMainBtn.BackgroundColor3 = Color3.fromRGB(52, 92, 165)
+TabMainBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+TabMainBtn.Font = Enum.Font.GothamBold
+TabMainBtn.TextSize = 12
+TabMainBtn.Text = "Main"
+TabMainBtn.Parent = TabBar
+Instance.new("UICorner", TabMainBtn).CornerRadius = UDim.new(0, 6)
 
-local Layout = Instance.new("UIListLayout")
-Layout.Padding = UDim.new(0, 8)
-Layout.Parent = Container
+local TabSettingBtn = Instance.new("TextButton")
+TabSettingBtn.Size = UDim2.new(0.49, 0, 1, 0)
+TabSettingBtn.Position = UDim2.new(0.51, 0, 0, 0)
+TabSettingBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 42)
+TabSettingBtn.TextColor3 = Color3.fromRGB(220, 220, 230)
+TabSettingBtn.Font = Enum.Font.GothamBold
+TabSettingBtn.TextSize = 12
+TabSettingBtn.Text = "Setting"
+TabSettingBtn.Parent = TabBar
+Instance.new("UICorner", TabSettingBtn).CornerRadius = UDim.new(0, 6)
+
+local function makePage()
+	local page = Instance.new("Frame")
+	page.Size = UDim2.new(1, -20, 1, -90)
+	page.Position = UDim2.new(0, 10, 0, 84)
+	page.BackgroundTransparency = 1
+	page.Visible = false
+	page.Parent = MainFrame
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 8)
+	layout.Parent = page
+	return page
+end
+
+local PageMain = makePage()
+local PageSetting = makePage()
+
+local currentTab = "Main"
+local function switchTab(tabName)
+	currentTab = tabName
+	local isMain = (tabName == "Main")
+	PageMain.Visible = isMain
+	PageSetting.Visible = not isMain
+	TabMainBtn.BackgroundColor3 = isMain and Color3.fromRGB(52, 92, 165) or Color3.fromRGB(34, 34, 42)
+	TabSettingBtn.BackgroundColor3 = (not isMain) and Color3.fromRGB(52, 92, 165) or Color3.fromRGB(34, 34, 42)
+end
+
+switchTab("Main")
+
+TabMainBtn.MouseButton1Click:Connect(function() switchTab("Main") end)
+TabSettingBtn.MouseButton1Click:Connect(function() switchTab("Setting") end)
 
 local minimized = false
 ToggleUI.MouseButton1Click:Connect(function()
 	minimized = not minimized
-	Container.Visible = not minimized
-	TabLabel.Visible = not minimized
+	TabBar.Visible = not minimized
 	DevInfo.Visible = not minimized
-	MainFrame.Size = minimized and UDim2.new(0, 285, 0, 44) or UDim2.new(0, 285, 0, 235)
-	ToggleUI.Text = minimized and "+" or "-"
+	if minimized then
+		PageMain.Visible = false
+		PageSetting.Visible = false
+		MainFrame.Size = UDim2.new(0, 290, 0, 44)
+		ToggleUI.Text = "+"
+	else
+		switchTab(currentTab)
+		MainFrame.Size = UDim2.new(0, 290, 0, 265)
+		ToggleUI.Text = "-"
+	end
 end)
 
-local function createToggle(text, key, callback)
+local function createToggle(parent, text, key, callback)
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.new(1, 0, 0, 38)
 	btn.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
@@ -106,7 +221,7 @@ local function createToggle(text, key, callback)
 	btn.Font = Enum.Font.GothamSemibold
 	btn.TextSize = 13
 	btn.Text = text .. ": OFF"
-	btn.Parent = Container
+	btn.Parent = parent
 	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
 
 	btn.MouseButton1Click:Connect(function()
@@ -117,6 +232,25 @@ local function createToggle(text, key, callback)
 			callback(Config[key])
 		end
 	end)
+end
+
+local function createActionButton(parent, text, color, callback)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, 0, 0, 38)
+	btn.BackgroundColor3 = color
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 13
+	btn.Text = text
+	btn.Parent = parent
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+
+	btn.MouseButton1Click:Connect(function()
+		if callback then
+			callback(btn)
+		end
+	end)
+	return btn
 end
 
 -- ================= HỖ TRỢ DÒ TRÁI & DI CHUYỂN =================
@@ -322,10 +456,19 @@ local function findNearestFruit()
 	return bestPart
 end
 
--- ================= TẠO NÚT =================
-createToggle("ESP Trái", "FruitESP", refreshESP)
-createToggle("Auto Nhặt Trái", "AutoFruit")
-createToggle("Auto Cất Trái (Store)", "AutoStore")
+-- ================= TẠO NÚT CHO 2 TAB =================
+-- Tab Main
+createToggle(PageMain, "ESP Trái", "FruitESP", refreshESP)
+createToggle(PageMain, "Auto Nhặt Trái", "AutoFruit")
+createToggle(PageMain, "Auto Cất Trái (Store)", "AutoStore")
+
+-- Tab Setting
+createActionButton(PageSetting, "Hop Server Ngay", Color3.fromRGB(48, 88, 155), function(btn)
+	task.spawn(function()
+		hopServer(btn)
+	end)
+end)
+createToggle(PageSetting, "Auto Hop Khi Nhặt Xong", "AutoHopAfterCollect")
 
 -- ================= VÒNG LẶP CHÍNH =================
 task.spawn(function()
@@ -334,11 +477,20 @@ task.spawn(function()
 			pcall(refreshESP)
 		end
 
-		if Config.AutoFruit and not isFlying then
+		if Config.AutoFruit and not isFlying and not isHopping then
 			local part = findNearestFruit()
 			if part then
 				moveTo(part.Position)
 				triggerPromptNear(part.Position)
+
+				if Config.AutoStore then
+					pcall(storeFruitsInInventory)
+				end
+
+				if Config.AutoHopAfterCollect then
+					task.wait(Config.HopDelay)
+					hopServer(nil)
+				end
 			end
 		end
 
